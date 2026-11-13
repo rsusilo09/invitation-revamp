@@ -15,6 +15,9 @@ export const WEDDING_DATA = {
 
   // Sat, 19 Dec 2026, 14:00 WIB
   date: '2026-12-19T14:00:00+07:00',
+  // Used only for the "Add to calendar" event's end time (start + this).
+  // Adjust if the ceremony is expected to run longer/shorter.
+  durationMinutes: 120,
 
   venue: {
     name: 'GKI Residen Sudirman',

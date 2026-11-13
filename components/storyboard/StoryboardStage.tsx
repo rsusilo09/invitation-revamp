@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { SceneController, detectLayout, LAYOUT_SIZE, type Layout, type RefMap } from './SceneController';
 import { WEDDING_DATA } from '@/lib/constants';
+import { buildGoogleCalendarUrl } from '@/lib/calendar';
 
 // Tap-to-copy for the gift card (account number / address). Falls back to
 // execCommand because navigator.clipboard needs a secure context (HTTPS),
@@ -140,6 +141,10 @@ export default function StoryboardStage({
   // server and `justSubmitted` back to its default `false`, so the QR/code
   // shows immediately as before.
   const [justSubmitted, setJustSubmitted] = useState(false);
+  // 2026-11-12: "Add to calendar" lives in frame 08 (date card), shown only
+  // once the guest's RSVP is 'hadir'. Tapping it swaps the link in place
+  // for a Google / Apple-Outlook choice, so the card doesn't grow a row.
+  const [calendarOpen, setCalendarOpen] = useState(false);
 
   // 2026-09-19: "saya tidak melihat tombol untuk edit jumlah guest" — once
   // `rsvp.status` is 'hadir' there was no way to revise the guest count
@@ -836,6 +841,31 @@ export default function StoryboardStage({
               }}
             >
               2.00 PM WIB
+              {rsvp.status === 'hadir' && (
+                <div style={{ marginTop: 14, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 18, fontSize: 18, letterSpacing: '.16em' }}>
+                  {calendarOpen ? (
+                    <>
+                      <a href={buildGoogleCalendarUrl()} target="_blank" rel="noopener noreferrer" onClick={() => setCalendarOpen(false)} style={{ color: '#7A5F35', textDecoration: 'underline', textUnderlineOffset: 6 }}>
+                        Google
+                      </a>
+                      <span style={{ color: 'rgba(122,95,53,.35)' }}>·</span>
+                      <a href="/api/calendar" onClick={() => setCalendarOpen(false)} style={{ color: '#7A5F35', textDecoration: 'underline', textUnderlineOffset: 6 }}>
+                        Apple / Outlook
+                      </a>
+                    </>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        c().onFormFocus(); // pause the storyboard so the frame stays while choosing
+                        setCalendarOpen(true);
+                      }}
+                      style={{ padding: 0, border: 'none', background: 'none', color: '#7A5F35', fontFamily: 'inherit', fontSize: 'inherit', letterSpacing: 'inherit', textTransform: 'inherit', textDecoration: 'underline', textUnderlineOffset: 6, cursor: 'pointer' }}
+                    >
+                      + Add to calendar
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
           <div style={{ alignSelf: 'stretch', display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 18 }}>
