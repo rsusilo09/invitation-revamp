@@ -35,12 +35,22 @@ const FILTERS: { v: Filter; label: string }[] = [
   { v: 'keluarga', label: 'Keluarga' },
 ];
 
-const eventDate = new Date(WEDDING_DATA.date).toLocaleDateString('id-ID', {
-  weekday: 'long',
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-});
+/** English, e.g. "Saturday, December 19th 2026" (used for {tanggal} and the dashboard header). */
+const eventDate = (() => {
+  const d = new Date(WEDDING_DATA.date);
+  const opts = { timeZone: 'Asia/Jakarta' } as const;
+  const weekday = d.toLocaleDateString('en-US', { ...opts, weekday: 'long' });
+  const month = d.toLocaleDateString('en-US', { ...opts, month: 'long' });
+  const day = Number(d.toLocaleDateString('en-US', { ...opts, day: 'numeric' }));
+  const year = d.toLocaleDateString('en-US', { ...opts, year: 'numeric' });
+  const suffix = day % 100 >= 11 && day % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[day % 10] ?? 'th';
+  return `${weekday}, ${month} ${day}${suffix} ${year}`;
+})();
+
+/** English 12-hour time, e.g. "2.00 PM" (WIB), from WEDDING_DATA.date. */
+const eventTime = new Date(WEDDING_DATA.date)
+  .toLocaleTimeString('en-US', { timeZone: 'Asia/Jakarta', hour: 'numeric', minute: '2-digit', hour12: true })
+  .replace(':', '.');
 
 function inviteLink(token: string) {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
@@ -48,13 +58,27 @@ function inviteLink(token: string) {
 }
 
 /** Default WhatsApp message for the blast — editable in the Blast tab.
+ *  Date, time and venue come from WEDDING_DATA so they always match the invitation.
  *  Placeholders: {nama}, {link}, {tanggal}, {kode}. */
-const DEFAULT_TEMPLATE =
-  `Halo {nama},\n\n` +
-  `Dengan penuh sukacita kami mengundang Anda untuk hadir di hari pernikahan kami, ` +
-  `${WEDDING_DATA.couple.groom} & ${WEDDING_DATA.couple.bride}, pada {tanggal}.\n\n` +
-  `Undangan digital Anda (mohon konfirmasi kehadiran di dalamnya):\n{link}\n\n` +
-  `Terima kasih 🤍\n#REunited`;
+const DEFAULT_TEMPLATE = `*The Wedding of Reinaldo & Eunike*
+
+Dear Mr/Mrs/Ms, {nama}
+
+Without reducing our respect, please allow us to invite you, to attend our *HOLY MATRIMONY* by digital invitation:
+{link}
+
+🗓️ ${eventDate}
+🕐 ${eventTime}
+📍 ${WEDDING_DATA.venue.name}
+${WEDDING_DATA.venue.address}
+
+Following is our invitation link. For complete information about the event and to confirm your attendance, please visit link below. Kindly confirm your attendance before December 6th 2026.
+
+Your presence would make our special day even more meaningful and memorable. We would be truly delighted to share this beautiful moment with you and receive your love, prayers, and blessings as we begin our journey together. Thankyou.
+
+Warm heart,
+Reinaldo & Eunike
+#REunited`;
 
 const TEMPLATE_KEY = 'reunited-admin-blast-template';
 
