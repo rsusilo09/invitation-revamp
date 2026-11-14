@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import QRCode from 'qrcode';
 import { createServerSupabaseClient } from '@/lib/supabase';
+import { clampGuestCount, maxGuestsFor } from '@/lib/guestCategory';
 
 /**
  * GET /api/rsvp?token=xxx
@@ -19,7 +20,7 @@ export async function GET(req: NextRequest) {
 
   const { data: guest, error: guestError } = await supabase
     .from('guest_list')
-    .select('id, name, short_code')
+    .select('id, name, short_code, is_family')
     .eq('unique_token', token)
     .maybeSingle();
 
@@ -44,6 +45,7 @@ export async function GET(req: NextRequest) {
     shortCode: guest.short_code,
     status: rsvp?.status ?? null,
     guestCount: rsvp?.guest_count ?? null,
+    maxGuests: maxGuestsFor(guest.is_family),
     qrDataUrl,
   });
 }
@@ -68,11 +70,6 @@ export async function POST(req: NextRequest) {
   const token = typeof body?.token === 'string' ? body.token : undefined;
   const status = body?.status;
   const guestCount = body?.guestCount;
-  // Guests are capped at 1-2 per invitation (frame-13 rule, 2026-09-19).
-  // Clamp server-side too so a raw API call can't bypass the UI's max={2}.
-  const clampedGuestCount =
-    status === 'hadir' ? Math.min(2, Math.max(1, Number(guestCount) || 1)) : null;
-
   if (!token || (status !== 'hadir' && status !== 'tidak_hadir')) {
     return NextResponse.json({ ok: false, message: 'Invalid request' }, { status: 400 });
   }
@@ -81,13 +78,17 @@ export async function POST(req: NextRequest) {
 
   const { data: guest, error: guestError } = await supabase
     .from('guest_list')
-    .select('id, name')
+    .select('id, name, is_family')
     .eq('unique_token', token)
     .maybeSingle();
 
   if (guestError || !guest) {
     return NextResponse.json({ ok: false, message: 'Tamu tidak ditemukan' }, { status: 404 });
   }
+
+  // Head count per invitation: 1-2, or 1-4 for family guests (2026-11-14).
+  // Clamped server-side too so a raw API call can't bypass the UI's max.
+  const clampedGuestCount = status === 'hadir' ? clampGuestCount(guestCount, guest.is_family) : null;
 
   const { data: existing } = await supabase
     .from('rsvp')

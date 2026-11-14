@@ -96,11 +96,14 @@ const MSG_BUBBLES: { side: 'left' | 'right'; widthPct: number }[] = [
 export default function StoryboardStage({
   token,
   guestName,
+  maxGuests = 2,
   initialRsvp,
   initialWishes,
 }: {
   token: string;
   guestName: string;
+  /** RSVP head-count cap: 2, or 4 for family guests (lib/guestCategory.ts). */
+  maxGuests?: number;
   initialRsvp: RsvpState;
   initialWishes: Wish[];
 }) {
@@ -256,7 +259,7 @@ export default function StoryboardStage({
       setRsvpNote('Please choose Attending or Not attending.');
       return;
     }
-    const count = formAttending === 'hadir' ? Math.min(2, Math.max(1, parseInt(formCount, 10) || 1)) : undefined;
+    const count = formAttending === 'hadir' ? Math.min(maxGuests, Math.max(1, parseInt(formCount, 10) || 1)) : undefined;
     const ok = await submitRsvp(formAttending, count);
     if (ok) {
       setRsvpNote('Thank you — your RSVP has been recorded.');
@@ -271,7 +274,7 @@ export default function StoryboardStage({
   async function handleEditGuestCount() {
     setEditingGuestSubmitting(true);
     try {
-      const ok = await submitRsvp('hadir', Math.min(2, Math.max(1, parseInt(editCount, 10) || 1)));
+      const ok = await submitRsvp('hadir', Math.min(maxGuests, Math.max(1, parseInt(editCount, 10) || 1)));
       if (ok) setEditingGuestCount(false);
     } finally {
       setEditingGuestSubmitting(false);
@@ -293,7 +296,7 @@ export default function StoryboardStage({
   async function handleReopenSubmit() {
     setReopening(true);
     try {
-      await submitRsvp('hadir', Math.min(2, Math.max(1, parseInt(reopenCount, 10) || 1)));
+      await submitRsvp('hadir', Math.min(maxGuests, Math.max(1, parseInt(reopenCount, 10) || 1)));
     } finally {
       setReopening(false);
     }
@@ -1119,7 +1122,7 @@ export default function StoryboardStage({
                     <input
                       type="number"
                       min={1}
-                      max={2}
+                      max={maxGuests}
                       value={editCount}
                       onFocus={() => c().onFormFocus()}
                       onChange={(e) => setEditCount(e.target.value)}
@@ -1166,7 +1169,7 @@ export default function StoryboardStage({
                   <input
                     type="number"
                     min={1}
-                    max={2}
+                    max={maxGuests}
                     value={reopenCount}
                     onChange={(e) => setReopenCount(e.target.value)}
                     onFocus={() => c().onFormFocus()}
@@ -1192,11 +1195,11 @@ export default function StoryboardStage({
                   />
                 </label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <span style={{ fontSize: 20, letterSpacing: '.22em', textTransform: 'uppercase', color: '#A08B62' }}>Number of guests</span>
+                  <span style={{ fontSize: 20, letterSpacing: '.22em', textTransform: 'uppercase', color: '#A08B62' }}>Number of guests (max {maxGuests})</span>
                   <input
                     type="number"
                     min={1}
-                    max={2}
+                    max={maxGuests}
                     value={formCount}
                     onFocus={() => c().onFormFocus()}
                     onChange={(e) => setFormCount(e.target.value)}

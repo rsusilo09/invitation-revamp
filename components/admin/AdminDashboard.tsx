@@ -6,6 +6,7 @@ import { WEDDING_DATA } from '@/lib/constants';
 import { INVITED_BY_LABEL, type InvitedBy } from '@/lib/invitedBy';
 import { normalizeWaNumber } from '@/lib/phone';
 import type { AdminRole } from '@/lib/adminRoles';
+import { MAX_GUESTS_FAMILY, MAX_GUESTS_REGULAR } from '@/lib/guestCategory';
 
 type Tab = 'tamu' | 'blast' | 'ucapan' | 'import';
 type Side = 'all' | InvitedBy | 'none';
@@ -22,7 +23,7 @@ function matchSide(g: AdminGuest, side: Side) {
   if (side === 'none') return !g.invitedBy;
   return g.invitedBy === side;
 }
-type Filter = 'all' | 'hadir' | 'tidak_hadir' | 'belum' | 'checkin' | 'walkin';
+type Filter = 'all' | 'hadir' | 'tidak_hadir' | 'belum' | 'checkin' | 'walkin' | 'keluarga';
 
 const FILTERS: { v: Filter; label: string }[] = [
   { v: 'all', label: 'Semua tamu' },
@@ -31,6 +32,7 @@ const FILTERS: { v: Filter; label: string }[] = [
   { v: 'belum', label: 'Belum respon' },
   { v: 'checkin', label: 'Sudah check-in' },
   { v: 'walkin', label: 'Walk-in' },
+  { v: 'keluarga', label: 'Keluarga' },
 ];
 
 const eventDate = new Date(WEDDING_DATA.date).toLocaleDateString('id-ID', {
@@ -241,6 +243,7 @@ function GuestTable({
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [copied, setCopied] = useState<string | null>(null);
+  const [editing, setEditing] = useState<AdminGuest | null>(null);
 
   const dupEnvelopes = useMemo(() => {
     const seen = new Map<number, number>();
@@ -259,6 +262,7 @@ function GuestTable({
         if (filter === 'belum' && (g.rsvpStatus || g.isWalkin)) return false;
         if (filter === 'checkin' && !g.checkedIn) return false;
         if (filter === 'walkin' && !g.isWalkin) return false;
+        if (filter === 'keluarga' && !g.isFamily) return false;
         if (!needle) return true;
         return (
           g.name.toLowerCase().includes(needle) ||
@@ -285,12 +289,13 @@ function GuestTable({
   }
 
   function exportCsv() {
-    const header = ['No. amplop', 'Nama', 'Pihak', 'Walk-in', 'RSVP', 'Jumlah', 'Check-in', 'Waktu check-in', 'Kode', 'WhatsApp', 'Undangan dikirim', 'Link undangan'];
+    const header = ['No. amplop', 'Nama', 'Pihak', 'Keluarga', 'Walk-in', 'RSVP', 'Jumlah', 'Check-in', 'Waktu check-in', 'Kode', 'WhatsApp', 'Undangan dikirim', 'Link undangan'];
     const lines = rows.map((g) =>
       [
         g.envelopeNumber ?? '',
         g.name,
         g.invitedBy ? INVITED_BY_LABEL[g.invitedBy] : '',
+        g.isFamily ? 'ya' : '',
         g.isWalkin ? 'ya' : '',
         g.rsvpStatus === 'hadir' ? 'hadir' : g.rsvpStatus === 'tidak_hadir' ? 'tidak hadir' : 'belum',
         g.guestCount ?? '',
@@ -369,6 +374,10 @@ function GuestTable({
                 </td>
                 <td>
                   <div>{g.name}</div>
+                  {!readOnly && (
+                    <div className="ad-small ad-muted">{g.waNumber ? `+${g.waNumber}` : 'WA belum diisi'}</div>
+                  )}
+                  {g.isFamily && <span className="ad-pill ad-pill-gold" title={`Bisa RSVP sampai ${MAX_GUESTS_FAMILY} orang`}>keluarga</span>}{' '}
                   {g.isWalkin && <span className="ad-pill ad-pill-gold">walk-in</span>}
                 </td>
                 <td>
@@ -396,6 +405,9 @@ function GuestTable({
                 {!readOnly && (
                 <td>
                   <div className="ad-row-actions">
+                    <button className="ad-btn ad-btn-ghost ad-btn-sm" onClick={() => setEditing(g)}>
+                      Ubah
+                    </button>
                     <button className="ad-btn ad-btn-ghost ad-btn-sm" onClick={() => copyLink(g)}>
                       {copied === g.id ? 'Tersalin ✓' : 'Salin link'}
                     </button>
@@ -419,9 +431,158 @@ function GuestTable({
         Menampilkan {rows.length} dari {guests.length}.{' '}
         {readOnly
           ? 'Tamu lupa membawa QR? Ketik kodenya di halaman Scan Check-in.'
-          : 'Nomor amplop diberikan otomatis dan tidak bisa diubah (900 ke atas untuk tamu walk-in). Kirim undangan lewat tab “Blast undangan”.'}
+          : 'Nama dan nomor WhatsApp bisa diubah lewat tombol “Ubah”. Nomor amplop diberikan otomatis dan tidak bisa diubah (900 ke atas untuk tamu walk-in). Kirim undangan lewat tab “Blast undangan”.'}
       </p>
+      {editing && (
+        <EditGuestDialog
+          guest={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(partial) => {
+            onPatched(editing.id, partial);
+            setEditing(null);
+          }}
+        />
+      )}
     </section>
+  );
+}
+
+function EditGuestDialog({
+  guest,
+  onClose,
+  onSaved,
+}: {
+  guest: AdminGuest;
+  onClose: () => void;
+  onSaved: (partial: Partial<AdminGuest>) => void;
+}) {
+  const [name, setName] = useState(guest.name);
+  const [wa, setWa] = useState(guest.waNumber ?? '');
+  const [isFamily, setIsFamily] = useState(guest.isFamily);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    nameRef.current?.focus();
+    nameRef.current?.select();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const trimmedName = name.trim().replace(/\s+/g, ' ');
+  const waNorm = wa.trim() ? normalizeWaNumber(wa) : null;
+  const waInvalid = wa.trim() !== '' && !waNorm;
+  const changed = trimmedName !== guest.name || waNorm !== (guest.waNumber ?? null) || isFamily !== guest.isFamily;
+  const overNewCap = !isFamily && guest.rsvpStatus === 'hadir' && (guest.guestCount ?? 0) > MAX_GUESTS_REGULAR;
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!trimmedName || waInvalid || !changed) return;
+    const payload: Record<string, unknown> = { id: guest.id };
+    if (trimmedName !== guest.name) payload.name = trimmedName;
+    if (waNorm !== (guest.waNumber ?? null)) payload.waNumber = wa.trim();
+    if (isFamily !== guest.isFamily) payload.isFamily = isFamily;
+    setBusy(true);
+    setErr(null);
+    const res = await fetch('/api/admin/guests', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }).catch(() => null);
+    const json = await res?.json().catch(() => null);
+    setBusy(false);
+    if (!json?.ok) {
+      setErr(json?.message ?? 'Gagal menyimpan');
+      return;
+    }
+    const partial: Partial<AdminGuest> = {};
+    if ('name' in json) partial.name = json.name;
+    if ('waNumber' in json) partial.waNumber = json.waNumber;
+    if ('isFamily' in json) partial.isFamily = json.isFamily;
+    onSaved(partial);
+  }
+
+  return (
+    <div className="ad-modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+      <div className="ad-modal" role="dialog" aria-modal="true" aria-labelledby="edit-guest-title">
+        <h2 id="edit-guest-title" className="ad-h2">Ubah data tamu</h2>
+        <p className="ad-small ad-muted" style={{ margin: '4px 0 0' }}>
+          Amplop {guest.envelopeNumber ?? '—'} · kode <span className="ad-code">{guest.shortCode}</span>
+        </p>
+        <form onSubmit={save} style={{ display: 'grid', gap: 12, marginTop: 14 }}>
+          <div>
+            <label className="ad-label" htmlFor="edit-name">Nama (sesuai yang tampil di undangan)</label>
+            <input
+              id="edit-name"
+              ref={nameRef}
+              className="ad-input"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="ad-label" htmlFor="edit-wa">Nomor WhatsApp (kosongkan untuk menghapus)</label>
+            <input
+              id="edit-wa"
+              className="ad-input"
+              inputMode="tel"
+              placeholder="628…"
+              value={wa}
+              onChange={(e) => setWa(toIntlPrefix(e.target.value))}
+              aria-invalid={waInvalid}
+            />
+            {waInvalid && <div className="ad-small" style={{ color: 'var(--ad-bad)', marginTop: 4 }}>Nomor terlalu pendek / tidak valid.</div>}
+          </div>
+          <FamilyCheckbox id="edit-family" checked={isFamily} onChange={setIsFamily} />
+          {overNewCap && (
+            <div className="ad-note" style={{ marginTop: 0, background: 'var(--ad-warn-bg)', color: 'var(--ad-warn)' }}>
+              Tamu ini sudah RSVP untuk {guest.guestCount} orang. Jumlah itu tetap tersimpan, tapi kalau dia mengubah
+              jumlahnya nanti, maksimalnya jadi {MAX_GUESTS_REGULAR}.
+            </div>
+          )}
+          {guest.invitationSentAt && (
+            <div className="ad-note" style={{ marginTop: 0, background: 'var(--ad-warn-bg)', color: 'var(--ad-warn)' }}>
+              Undangan sudah dikirim {fmtTime(guest.invitationSentAt)}. Link undangan tetap sama; nama baru langsung tampil di
+              undangan. Kalau nomor WA diganti, kirim ulang lewat tab “Blast undangan”.
+            </div>
+          )}
+          {err && <div className="ad-note ad-note-bad" style={{ marginTop: 0 }}>{err}</div>}
+          <div className="ad-row-actions" style={{ justifyContent: 'flex-end' }}>
+            <button type="button" className="ad-btn ad-btn-ghost" onClick={onClose} disabled={busy}>
+              Batal
+            </button>
+            <button type="submit" className="ad-btn" disabled={busy || !trimmedName || waInvalid || !changed}>
+              {busy ? 'Menyimpan…' : 'Simpan'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function FamilyCheckbox({ id, checked, onChange }: { id: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label htmlFor={id} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer' }}>
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        style={{ width: 18, height: 18, marginTop: 2, accentColor: 'var(--ad-gold)' }}
+      />
+      <span>
+        Keluarga
+        <span className="ad-small ad-muted" style={{ display: 'block' }}>
+          Bisa RSVP sampai {MAX_GUESTS_FAMILY} orang (tamu biasa maks. {MAX_GUESTS_REGULAR}).
+        </span>
+      </span>
+    </label>
   );
 }
 
@@ -803,6 +964,7 @@ function ImportPanel({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState('');
   const [wa, setWa] = useState('');
   const [addSide, setAddSide] = useState<InvitedBy | ''>('');
+  const [addFamily, setAddFamily] = useState(false);
   const [addBusy, setAddBusy] = useState(false);
   const [addNote, setAddNote] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -833,7 +995,7 @@ function ImportPanel({ onDone }: { onDone: () => void }) {
     const res = await fetch('/api/admin/guests', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, waNumber: wa, invitedBy: addSide || null }),
+      body: JSON.stringify({ name, waNumber: wa, invitedBy: addSide || null, isFamily: addFamily }),
     }).catch(() => null);
     const json = await res?.json().catch(() => null);
     setAddBusy(false);
@@ -844,6 +1006,7 @@ function ImportPanel({ onDone }: { onDone: () => void }) {
     setAddNote({ ok: true, text: `${name} ditambahkan (amplop no. ${json.envelopeNumber}).` });
     setName('');
     setWa('');
+    setAddFamily(false);
     onDone();
   }
 
@@ -853,7 +1016,7 @@ function ImportPanel({ onDone }: { onDone: () => void }) {
         <h2 className="ad-h2">Import dari CSV / Excel</h2>
         <p className="ad-small ad-muted">
           Baris pertama berisi judul kolom. Wajib ada kolom <b>nama</b> (atau <b>name</b>); kolom <b>wa</b> /{' '}
-          <b>whatsapp</b> / <b>hp</b> dan kolom <b>pihak</b> (isi Reinaldo atau Eunike) opsional. Tiap tamu otomatis mendapat link undangan, kode 6 huruf, dan nomor
+          <b>whatsapp</b> / <b>hp</b> dan kolom <b>pihak</b> (isi Reinaldo atau Eunike) opsional, begitu juga kolom <b>keluarga</b> (isi “ya” untuk keluarga — boleh RSVP sampai {MAX_GUESTS_FAMILY} orang). Tiap tamu otomatis mendapat link undangan, kode 6 huruf, dan nomor
           amplop berurutan. Nama yang sudah ada dilewati, jadi aman mengunggah ulang file yang sama.
         </p>
         <div className="ad-toolbar">
@@ -914,6 +1077,7 @@ function ImportPanel({ onDone }: { onDone: () => void }) {
               <option value="bride">{INVITED_BY_LABEL.bride}</option>
             </select>
           </div>
+          <FamilyCheckbox id="add-family" checked={addFamily} onChange={setAddFamily} />
           <button className="ad-btn" type="submit" disabled={addBusy || !name.trim()}>
             {addBusy ? 'Menyimpan…' : 'Tambah tamu'}
           </button>

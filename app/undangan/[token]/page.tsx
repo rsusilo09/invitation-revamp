@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import QRCode from 'qrcode';
 import { createServerSupabaseClient } from '@/lib/supabase';
 import StoryboardStage from '@/components/storyboard/StoryboardStage';
+import { maxGuestsFor } from '@/lib/guestCategory';
 
 export default async function InvitationPage({
   params,
@@ -13,7 +14,7 @@ export default async function InvitationPage({
 
   const { data: guest } = await supabase
     .from('guest_list')
-    .select('id, name, short_code')
+    .select('id, name, short_code, is_family')
     .eq('unique_token', token)
     .maybeSingle();
 
@@ -44,6 +45,7 @@ export default async function InvitationPage({
     <StoryboardStage
       token={token}
       guestName={guest.name}
+      maxGuests={maxGuestsFor(guest.is_family)}
       initialRsvp={{
         status: (rsvpRow?.status as 'hadir' | 'tidak_hadir' | null) ?? null,
         guestCount: rsvpRow?.guest_count ?? null,

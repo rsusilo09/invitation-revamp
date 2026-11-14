@@ -16,6 +16,7 @@ export type AdminGuest = {
   isWalkin: boolean;
   waNumber: string | null;
   invitedBy: InvitedBy | null;
+  isFamily: boolean;
   invitationSentAt: string | null;
   createdAt: string;
   rsvpStatus: 'hadir' | 'tidak_hadir' | null;
@@ -40,7 +41,7 @@ export async function loadAdminData(supabase: SupabaseClient): Promise<AdminData
   const [g, r, c, w] = await Promise.all([
     supabase
       .from('guest_list')
-      .select('id, name, unique_token, short_code, envelope_number, is_walkin, wa_number, invited_by, invitation_sent_at, created_at')
+      .select('id, name, unique_token, short_code, envelope_number, is_walkin, wa_number, invited_by, is_family, invitation_sent_at, created_at')
       .order('created_at', { ascending: true })
       .limit(5000),
     supabase.from('rsvp').select('guest_id, status, guest_count, updated_at').limit(5000),
@@ -54,6 +55,9 @@ export async function loadAdminData(supabase: SupabaseClient): Promise<AdminData
 
   const firstError = g.error || r.error || c.error || w.error;
   if (firstError) {
+    if (/is_family/.test(firstError.message)) {
+      throw new Error('Kolom is_family belum ada — jalankan supabase/migrations/0006_is_family.sql di Supabase SQL editor.');
+    }
     if (/invited_by|invitation_sent_at/.test(firstError.message)) {
       throw new Error(
         'Kolom invited_by belum ada — jalankan supabase/migrations/0003_invited_by_and_blast.sql di Supabase SQL editor.'
@@ -78,6 +82,7 @@ export async function loadAdminData(supabase: SupabaseClient): Promise<AdminData
       // Normalised on read too: rows edited directly in Supabase may hold 08xx.
       waNumber: normalizeWaNumber(row.wa_number),
       invitedBy: (row.invited_by as InvitedBy | null) ?? null,
+      isFamily: !!row.is_family,
       invitationSentAt: row.invitation_sent_at ?? null,
       createdAt: row.created_at,
       rsvpStatus: (rs?.status as AdminGuest['rsvpStatus']) ?? null,

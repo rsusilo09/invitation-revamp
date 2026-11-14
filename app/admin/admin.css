@@ -159,6 +159,17 @@
 .ad-grid-2 { display: grid; grid-template-columns: 1fr; gap: 16px; }
 @media (min-width: 900px) { .ad-grid-2 { grid-template-columns: 1fr 1fr; align-items: start; } }
 
+/* Modal (edit tamu) */
+.ad-modal-backdrop {
+  position: fixed; inset: 0; z-index: 50; background: rgba(43, 36, 25, .45);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.ad-modal {
+  width: 100%; max-width: 440px; max-height: calc(100vh - 32px); overflow-y: auto;
+  background: var(--ad-paper); border: 1px solid var(--ad-line); border-radius: 16px;
+  padding: 20px; box-shadow: 0 18px 48px rgba(43, 36, 25, .25);
+}
+
 @media (max-width: 640px) {
   .ad-hide-sm { display: none; }
   .ad-h1 { font-size: 28px; }

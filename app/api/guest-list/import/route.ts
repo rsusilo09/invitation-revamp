@@ -5,6 +5,7 @@ import { requireAdminApi } from '@/lib/adminAuth';
 import { nextEnvelopeNumber, normalizeWaNumber } from '@/lib/adminData';
 import { parseInvitedBy } from '@/lib/invitedBy';
 import { generateShortCode, generateToken } from '@/lib/guestCodes';
+import { parseIsFamily } from '@/lib/guestCategory';
 
 /**
  * POST /api/guest-list/import  (admin only)
@@ -20,6 +21,7 @@ import { generateShortCode, generateToken } from '@/lib/guestCodes';
 
 const NAME_KEYS = ['name', 'nama', 'namatamu'];
 const SIDE_KEYS = ['invitedby', 'pihak', 'undangandari', 'dari', 'tamudari', 'side', 'mempelai'];
+const FAMILY_KEYS = ['keluarga', 'family', 'isfamily', 'kategori', 'category', 'kat'];
 const WA_KEYS = ['wanumber', 'wa', 'whatsapp', 'nowa', 'nomorwa', 'nohp', 'hp', 'phone', 'telepon', 'notelp'];
 const norm = (k: string) => k.trim().toLowerCase().replace(/[^a-z]/g, '');
 
@@ -52,6 +54,7 @@ export async function POST(req: NextRequest) {
   const nameKey = keys.find((k) => NAME_KEYS.includes(norm(k)));
   const waKey = keys.find((k) => WA_KEYS.includes(norm(k)));
   const sideKey = keys.find((k) => SIDE_KEYS.includes(norm(k)));
+  const familyKey = keys.find((k) => FAMILY_KEYS.includes(norm(k)));
   if (!nameKey) {
     return NextResponse.json(
       { ok: false, message: 'Kolom nama tidak ditemukan — beri judul kolom "name" atau "nama"' },
@@ -88,6 +91,7 @@ export async function POST(req: NextRequest) {
         envelope_number: envelope,
         wa_number: waNumber,
         invited_by: sideKey ? parseInvitedBy(row[sideKey]) : null,
+        is_family: familyKey ? parseIsFamily(row[familyKey]) : false,
         is_walkin: false,
       });
       if (!error) {
