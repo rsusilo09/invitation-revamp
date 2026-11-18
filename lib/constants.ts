@@ -31,7 +31,7 @@ export const WEDDING_DATA = {
 
   bankAccounts: [
     { bank: 'BCA', accountNumber: '8730366966', accountName: 'Reinaldo' },
-    { bank: 'Blu', accountNumber: '00832399364', accountName: 'Eunike Adabella' },
+    { bank: 'Blu', accountNumber: '008323299364', accountName: 'Eunike Adabella' },
   ],
 
   giftAddress: {
