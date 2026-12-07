@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
   const isShort = token.length === 6;
   const { data: guest, error: guestError } = await supabase
     .from('guest_list')
-    .select('id, name, envelope_number, is_walkin')
+    .select('id, name, envelope_number, is_walkin, is_family')
     .eq(isShort ? 'short_code' : 'unique_token', isShort ? token.toUpperCase() : token)
     .maybeSingle();
 
@@ -87,6 +87,7 @@ export async function POST(req: NextRequest) {
         guestName: guest.name,
         guestCount,
         envelopeNumber: guest.envelope_number,
+        isFamily: !!guest.is_family,
       });
     }
 
@@ -102,6 +103,7 @@ export async function POST(req: NextRequest) {
           rsvpStatus: rsvp?.status ?? null,
           guestName: guest.name,
           envelopeNumber: guest.envelope_number,
+        isFamily: !!guest.is_family,
           hint: 'confirm_with_force',
         },
         { status: 409 }
@@ -144,6 +146,7 @@ export async function POST(req: NextRequest) {
         guestName: guest.name,
         guestCount,
         envelopeNumber: guest.envelope_number,
+        isFamily: !!guest.is_family,
       });
     }
 
@@ -160,5 +163,6 @@ export async function POST(req: NextRequest) {
     guestName: guest.name,
     guestCount,
     envelopeNumber: guest.envelope_number,
+    isFamily: !!guest.is_family,
   });
 }

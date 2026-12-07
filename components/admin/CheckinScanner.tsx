@@ -6,9 +6,9 @@ import type { Html5Qrcode } from 'html5-qrcode';
 import type { AdminGuest } from '@/lib/adminData';
 
 type Result =
-  | { kind: 'ok'; name: string; count: number | null; envelope: number | null }
-  | { kind: 'already'; name: string; count: number | null; envelope: number | null; time: string | null }
-  | { kind: 'not_attending'; token: string; name: string; message: string; envelope: number | null }
+  | { kind: 'ok'; name: string; count: number | null; envelope: number | null; family: boolean }
+  | { kind: 'already'; name: string; count: number | null; envelope: number | null; time: string | null; family: boolean }
+  | { kind: 'not_attending'; token: string; name: string; message: string; envelope: number | null; family: boolean; rsvpCount: number | null }
   | { kind: 'not_found'; message: string }
   | { kind: 'error'; message: string };
 
@@ -70,7 +70,7 @@ export default function CheckinScanner() {
         }
         const j = await res.json().catch(() => ({}));
         if (j.ok) {
-          setResult({ kind: 'ok', name: j.guestName, count: j.guestCount, envelope: j.envelopeNumber });
+          setResult({ kind: 'ok', name: j.guestName, count: j.guestCount, envelope: j.envelopeNumber, family: !!j.isFamily });
           buzz(120);
           void loadTally();
         } else if (j.reason === 'already_checked_in') {
@@ -80,16 +80,19 @@ export default function CheckinScanner() {
             count: j.guestCount ?? null,
             envelope: j.envelopeNumber ?? null,
             time: j.checkinTime,
+            family: !!j.isFamily,
           });
           buzz([80, 60, 80]);
         } else if (j.reason === 'not_attending') {
-          setForceCount(1);
+          setForceCount(j.rsvpGuestCount && j.rsvpGuestCount > 0 ? j.rsvpGuestCount : 1);
           setResult({
             kind: 'not_attending',
             token,
             name: j.guestName,
             message: j.message,
             envelope: j.envelopeNumber ?? null,
+            family: !!j.isFamily,
+            rsvpCount: j.rsvpGuestCount ?? null,
           });
           buzz([80, 60, 80]);
         } else if (j.reason === 'not_found') {
@@ -301,6 +304,16 @@ export default function CheckinScanner() {
   );
 }
 
+function FamilyPill({ family }: { family: boolean }) {
+  return (
+    <div style={{ marginTop: 2 }}>
+      <span className={`ad-pill ${family ? 'ad-pill-gold' : 'ad-pill-mute'}`} style={{ fontSize: 14, padding: '3px 12px' }}>
+        {family ? 'Keluarga' : 'Bukan keluarga'}
+      </span>
+    </div>
+  );
+}
+
 function ResultCard({
   result,
   busy,
@@ -324,9 +337,10 @@ function ResultCard({
           {ok ? '✓ Berhasil check-in' : `Sudah check-in${result.kind === 'already' && result.time ? ` pukul ${fmtClock(result.time)}` : ''}`}
         </div>
         <h3>{result.name}</h3>
+        <FamilyPill family={result.family} />
         <div className="ad-result-meta">
           <div>
-            <span>Jumlah</span>
+            <span>Jumlah orang (RSVP)</span>
             <b className="big">{result.count ?? '–'}</b>
           </div>
           <div>
@@ -346,6 +360,12 @@ function ResultCard({
       <div className="ad-result ad-result-warn" role="alert">
         <div className="ad-eyebrow" style={{ color: 'inherit' }}>{result.message}</div>
         <h3>{result.name}</h3>
+        <FamilyPill family={result.family} />
+        {result.rsvpCount != null && (
+          <div className="ad-small" style={{ marginTop: 6 }}>
+            Jumlah orang yang diisi di RSVP: <b>{result.rsvpCount}</b>
+          </div>
+        )}
         <p style={{ margin: '6px 0 14px' }}>Tamu terdaftar tapi tidak konfirmasi hadir. Tetap check-in?</p>
         <div className="ad-stepper" style={{ maxWidth: 320, margin: '0 auto' }}>
           <button className="ad-btn ad-btn-ghost" onClick={() => setForceCount(Math.max(1, forceCount - 1))} aria-label="Kurangi">−</button>
